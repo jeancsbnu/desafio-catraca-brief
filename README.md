@@ -43,7 +43,7 @@ Contas criadas pela seed em toda subida (sempre com estes dados, sem duplicar):
 | Organizador B | `organizador.b@catraca.test` | `catraca123` | organizador |
 | Participante | `participante@catraca.test` | `catraca123` | participante |
 
-Entrar em `$WEB/entrar`; novas contas de participante em `$WEB/cadastro` (organizador não se cadastra).
+Entrar em `$WEB/entrar`; novas contas de participante em `$WEB/cadastro`, com senha de pelo menos 8 caracteres (organizador não se cadastra). No formulário de evento, a data de início vai como `DD/MM/AAAA HH:MM` (horário de Brasília) e o preço em reais, como `100,00`.
 
 **Chave de parceiro:** `parceiro-catraca-dev`, enviada no cabeçalho `X-Api-Key`. Pode ser trocada pela variável `PARTNER_API_KEY`.
 
