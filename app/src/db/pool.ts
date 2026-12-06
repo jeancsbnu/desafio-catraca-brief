@@ -16,7 +16,9 @@ export function createPool(config: { databaseUrl: string; max?: number }): Db {
   const pool = new pg.Pool({
     connectionString: config.databaseUrl,
     max: config.max ?? 10,
-    connectionTimeoutMillis: 5000,
+    // Espera por uma conexão livre (ou para abrir uma). Numa rajada de compras no mesmo evento, as
+    // requisições além do max esperam a vez; 15 s dá folga para uma máquina lenta em vez de virar 500.
+    connectionTimeoutMillis: 15_000,
     application_name: 'catraca',
     options: `-c TimeZone=${PRODUCT_TIMEZONE}`,
   });

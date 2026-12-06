@@ -118,7 +118,11 @@ export function createTicketService(deps: TicketServiceDeps): TicketService {
         await gateway.solicitarAutorizacao({ referencia: ticket.id, numeroCartao: cardNumber }, { transacao: client });
         return { ok: true, ticket };
       },
-      { isolation: 'read committed' },
+      // Recusa (esgotado, fora de venda) não grava nada: termina com ROLLBACK, que solta a trava sem
+      // esperar o disco. Numa rajada no mesmo evento as recusadas passam pela trava em fila; com
+      // COMMIT, cada uma esperava o log ir para o disco e, num disco lento, a fila passava do tempo
+      // de espera por conexão do pool (5 s): a resposta virava 500 em vez de sold_out.
+      { isolation: 'read committed', commitIf: (locked) => locked.ok },
     );
 
     if (!result.ok) return refuse(eventId, channel, result.reason);

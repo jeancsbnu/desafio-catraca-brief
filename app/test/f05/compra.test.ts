@@ -1,11 +1,12 @@
 // Serviço de compra (spec 5.2, 5.3): sucesso, recusas tipadas e sua ordem, preço, comprador e falhas.
 import { describe, expect, it } from 'vitest';
+import { createPool, type Db } from '../../src/db/pool.js';
 import { withTransaction } from '../../src/db/transaction.js';
 import { lockEventForUpdate } from '../../src/features/eventos/public.js';
 import type { GatewaySimulado } from '../../src/features/gateway/public.js';
 import { createTicketService, getSeatAvailability, type PurchaseInput } from '../../src/features/ingressos/public.js';
 import { createTestApp } from '../helpers/app.js';
-import { testDb } from '../helpers/db.js';
+import { testDatabaseUrl, testDb } from '../helpers/db.js';
 import { insertTestEvent } from '../helpers/events.js';
 import { seedAccounts } from '../helpers/seed.js';
 import { loginAs } from '../helpers/session.js';
@@ -23,6 +24,22 @@ async function setup() {
 
 function api(eventId: string, cardNumber = CARD_OK, email = 'ana@example.com'): PurchaseInput {
   return { eventId, buyer: { type: 'email', email }, cardNumber, channel: 'api' };
+}
+
+/** Pool próprio que anota como termina cada transação das suas conexões (COMMIT ou ROLLBACK). */
+function poolQueAnotaFins(): { db: Db; fins: string[] } {
+  const db = createPool({ databaseUrl: testDatabaseUrl(), max: 2 });
+  const fins: string[] = [];
+  db.on('connect', (client) => {
+    const query = client.query.bind(client) as unknown as (...args: unknown[]) => unknown;
+    Object.assign(client, {
+      query: (...args: unknown[]): unknown => {
+        if (args[0] === 'COMMIT' || args[0] === 'ROLLBACK') fins.push(args[0]);
+        return query(...args);
+      },
+    });
+  });
+  return { db, fins };
 }
 
 describe('F05 compra', () => {
@@ -297,6 +314,28 @@ describe('F05 compra', () => {
     await expect(always.purchase(api(e.id))).rejects.toThrow('ingressos: não foi possível gerar um código único');
     expect(await countRows(db, 'tickets')).toBe(2);
     expect(await countRows(db, 'payment_attempts')).toBe(1);
+  });
+
+  it('compra aceita termina a transação com COMMIT; recusada (esgotado, fora de venda), com ROLLBACK', async () => {
+    // A recusa não grava nada. Com ROLLBACK, a trava do evento é solta sem esperar o log ir para o
+    // disco, e a fila de recusas de uma rajada no mesmo evento (passo 15 do Fluxo do avaliador) anda
+    // rápido mesmo num disco lento.
+    const { app, db, event } = await setup();
+    const anotado = poolQueAnotaFins();
+    try {
+      const service = createTicketService({ db: anotado.db, gateway: app.gateway, log: captureLog().log });
+      const e = await event(1);
+      const cancelado = await event(5, 'cancelado');
+      expect((await service.purchase(api(e.id))).ok).toBe(true);
+      expect(await service.purchase(api(e.id))).toEqual({ ok: false, reason: 'sold_out' });
+      expect(await service.purchase(api(cancelado.id))).toEqual({ ok: false, reason: 'event_not_available' });
+      expect(anotado.fins).toEqual(['COMMIT', 'ROLLBACK', 'ROLLBACK']);
+      expect(await occupiedAndTotal(db, e.id)).toEqual({ occupied: 1, total: 1 });
+      expect(await countRows(db, 'tickets')).toBe(1);
+      expect(await countRows(db, 'payment_attempts')).toBe(1);
+    } finally {
+      await anotado.db.end();
+    }
   });
 
   it('a transação da compra desiste depois de 5 s esperando a trava', async () => {

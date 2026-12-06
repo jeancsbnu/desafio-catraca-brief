@@ -218,8 +218,8 @@ graph TD
 
 | Arquivo | Novo/Modificado | Propósito | Responsabilidades |
 |---|---|---|---|
-| `app/src/db/pool.ts` | Novo | Conexões | `createPool(config)`: `max` 10, `connectionTimeoutMillis` 5000, `application_name` `catraca`, `options` `-c TimeZone=America/Sao_Paulo`; parser global de `int8` → `number`; tipos `Db` (Pool) e `Queryable` (Pool ou PoolClient); `waitForDatabase` (tentativas) |
-| `app/src/db/transaction.ts` | Novo | `withTransaction(db, fn, options?)` | `BEGIN` (nível de isolamento opcional) → `fn(client)` → `COMMIT`; `ROLLBACK` e relança em erro; sempre libera o cliente |
+| `app/src/db/pool.ts` | Novo | Conexões | `createPool(config)`: `max` 10, `connectionTimeoutMillis` 5000 (15000 desde o D13), `application_name` `catraca`, `options` `-c TimeZone=America/Sao_Paulo`; parser global de `int8` → `number`; tipos `Db` (Pool) e `Queryable` (Pool ou PoolClient); `waitForDatabase` (tentativas) |
+| `app/src/db/transaction.ts` | Novo | `withTransaction(db, fn, options?)` | `BEGIN` (nível de isolamento opcional) → `fn(client)` → `COMMIT` (ou `ROLLBACK` se `commitIf(resultado)` for falso, D13); `ROLLBACK` e relança em erro; sempre libera o cliente |
 | `app/src/db/migrate.ts` | Novo | `runMigrations(db, options?)` | Seção 6: tabela de controle, trava, validação de nomes, checksum, uma transação por arquivo, relatório `{ applied, alreadyApplied }`; diretório padrão `../../migrations` relativo ao próprio módulo (vale em `src/` e `dist/`) |
 | `app/src/db/seed.ts` | Novo | `runSeed(db, options?)` e `SEED_ACCOUNTS` | Upsert das 3 contas numa transação; relatório `{ created, existing }` |
 | `app/migrations/20261125120000_create_users.sql` | Novo | Primeira migration | Tabela `users` e índice único em `lower(email)` (seção 6) |
@@ -322,7 +322,7 @@ O fuso não é configurável: `PRODUCT_TIMEZONE = 'America/Sao_Paulo'` (constant
 | `formatBRL(centavos)` | `R$ 1.234,56`, `R$ 100,00`, `R$ 0,00`; separador após `R$` é espaço comum U+0020 (o `Intl` do Node usa U+00A0 e precisa ser substituído) |
 | `formatDateTimeBR(data)` | `dd/mm/aaaa hh:mm` no fuso `America/Sao_Paulo`, sem vírgula (o `Intl` pt-BR gera `05/12/2026, 21:00` e precisa ser montado por partes): `2026-12-06T00:00:00Z` → `05/12/2026 21:00` |
 | `toIsoWithOffset(data)` | ISO 8601 com segundos e o offset do fuso: `2026-12-06T00:00:00Z` → `2026-12-05T21:00:00-03:00` (offset obtido por `Intl`, `timeZoneName: 'longOffset'`) |
-| `withTransaction(db, fn, { isolation? })` | Executa `fn(client)` numa transação; devolve o resultado; desfaz e relança em erro |
+| `withTransaction(db, fn, { isolation?, commitIf? })` | Executa `fn(client)` numa transação; devolve o resultado; desfaz e relança em erro; com `commitIf` falso para o resultado, termina com `ROLLBACK` (D13) |
 | `createPool(config)` / `waitForDatabase(db, { timeoutMs })` | Ver 4; `waitForDatabase` tenta `SELECT 1` a cada 1 s até o limite |
 
 ### 5.8 Linha de comando `catraca`
@@ -686,3 +686,4 @@ Preenchido pelo implementador na fase Documentação: cada diferença entre esta
 | D10 | Fixture extra `test/fixtures/features-ok/gama/` (mesmo `loadOrder` do `alfa`) e testes além da lista da seção 7: JSON malformado → 400, `seedAccounts`, `catraca migrate`/`seed` pela CLI, fuso e `int8` do pool. O teste "a aplicação real carrega os módulos health e vitrine" usa `arrayContaining`. | Cobrir o desempate pelo nome da pasta e caminhos compartilhados; com `arrayContaining`, features novas não precisam editar testes da F01. |
 | D11 | Versões: `vitest` ^5.1 (major estável atual), `eslint`/`@eslint/js` ^9.39 (como a spec; o npm já marca o ESLint 9 como fora de suporte), `typescript` ^5.9 (o `typescript-eslint` 8 aceita só TypeScript < 6.1). | Seguir a seção 4; trocar de major do ESLint fica para uma decisão explícita. |
 | D12 | A checagem prévia de porta trata só `EADDRINUSE` como porta ocupada (ex.: `EACCES` em porta baixa sem root não bloqueia). | Evitar falso "porta em uso"; o Compose ainda reporta conflito real, que o `up` transforma na mesma mensagem. |
+| D13 | (2026-12-06, depois da avaliação do desafio.) `withTransaction` aceita `commitIf(resultado)`: falso → `ROLLBACK`, devolvendo o resultado (teste "withTransaction com commitIf falso termina com ROLLBACK e devolve o resultado"). A espera por conexão do pool (`connectionTimeoutMillis`) passou de 5 s para 15 s. | No Fluxo do avaliador no WSL, uma rajada de 30 compras no mesmo evento devolveu um `500` (`timeout exceeded when trying to connect`): as compras passam pela trava do evento em fila e, num disco lento, as requisições além das 10 conexões esperaram mais de 5 s. A compra recusada usa `commitIf` para não esperar o disco no fim (D11 da F05), e os 15 s dão folga para uma máquina lenta esperar a vez em vez de responder 500. |

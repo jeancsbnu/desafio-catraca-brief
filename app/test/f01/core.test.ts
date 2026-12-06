@@ -89,6 +89,25 @@ describe('F01 utilitários compartilhados', () => {
     expect(rows.map((row) => row.id)).toEqual([ok]);
   });
 
+  it('withTransaction com commitIf falso termina com ROLLBACK e devolve o resultado', async () => {
+    const db = testDb();
+    const id = newId('usr');
+    const result = await withTransaction(
+      db,
+      async (client) => {
+        await client.query(
+          "INSERT INTO users (id, name, email, password_hash, role) VALUES ($1, 'Teste', 'rollback@catraca.test', 'h', 'participante')",
+          [id],
+        );
+        return { gravar: false };
+      },
+      { commitIf: (resultado) => resultado.gravar },
+    );
+    expect(result).toEqual({ gravar: false });
+    const { rows } = await db.query<{ id: string }>('SELECT id FROM users WHERE id = $1', [id]);
+    expect(rows).toEqual([]);
+  });
+
   it('conexões do pool usam o fuso America/Sao_Paulo e int8 chega como number', async () => {
     const { rows } = await testDb().query<{ tz: string; total: unknown }>(
       "SELECT current_setting('TimeZone') AS tz, count(*) AS total FROM users",
