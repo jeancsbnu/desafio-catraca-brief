@@ -145,6 +145,9 @@ Todos os públicos usam o produto em momentos curtos e objetivos: ver o que est�
 
 ### F01. Fundação e harness
 
+**Consome (Consumes):**
+- Nenhuma feature: é a base de todas (seção 8, "Features de fundação").
+
 **Provê (Provides):**
 - Aplicação base: servidor HTTP na porta 3000, layout HTML comum com área de navegação, registro de rotas por módulo de feature e endpoint `GET /health` (usado por F02, F03)
 - Banco PostgreSQL com migrations executadas automaticamente e mecanismo de seed idempotente executado em toda subida (usado por F02, F03)
