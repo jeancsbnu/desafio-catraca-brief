@@ -19,6 +19,7 @@ import type {
   EntregaResultado,
   GatewaySimulado,
   LoggerGateway,
+  OpcoesVarredura,
   OrigemTentativa,
   SolicitacaoRegistrada,
   TratadorResultado,
@@ -84,7 +85,7 @@ export function criarGatewaySimulado(opcoes: OpcoesGateway): GatewaySimulado {
   }
 
   /** Uma entrega numa transação própria: trava, chama o tratador, marca e faz commit. */
-  async function entregarUma(): Promise<ResultadoDaEntrega> {
+  async function entregarUma(agora?: Date): Promise<ResultadoDaEntrega> {
     const origens = [...tratadores.keys()];
     const client = await db.connect();
     let linha: LinhaTentativa | null = null;
@@ -94,7 +95,7 @@ export function criarGatewaySimulado(opcoes: OpcoesGateway): GatewaySimulado {
       await client.query('BEGIN');
       await client.query("SET LOCAL lock_timeout = '2s'");
       await client.query("SET LOCAL statement_timeout = '5s'");
-      linha = await travarProximaVencida(client, origens);
+      linha = await travarProximaVencida(client, origens, agora);
       if (linha === null) {
         await client.query('COMMIT');
         return 'nenhuma';
@@ -113,7 +114,7 @@ export function criarGatewaySimulado(opcoes: OpcoesGateway): GatewaySimulado {
       };
       await tratador(entrega, client);
 
-      const marca = await marcarEntregue(client, linha.id);
+      const marca = await marcarEntregue(client, linha.id, agora);
       if (marca === null) throw new Error('a tentativa já estava entregue');
       await client.query('COMMIT');
 
@@ -156,12 +157,12 @@ export function criarGatewaySimulado(opcoes: OpcoesGateway): GatewaySimulado {
     return 'falha';
   }
 
-  async function processarVencidas(opcoesVarredura: { limite?: number } = {}) {
+  async function processarVencidas(opcoesVarredura: OpcoesVarredura = {}) {
     const limite = opcoesVarredura.limite ?? LIMITE_POR_VARREDURA;
     let entregues = 0;
     let falhas = 0;
     while (entregues + falhas < limite) {
-      const resultado = await entregarUma();
+      const resultado = await entregarUma(opcoesVarredura.agora);
       if (resultado === 'nenhuma') break;
       if (resultado === 'entregue') entregues += 1;
       else falhas += 1;

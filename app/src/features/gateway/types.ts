@@ -75,6 +75,13 @@ export interface ResultadoVarredura {
   falhas: number;
 }
 
+export interface OpcoesVarredura {
+  /** Máximo de entregas na varredura (padrão 500). */
+  limite?: number;
+  /** Instante da varredura (só nos testes: relógio controlado). Padrão: now() do banco. */
+  agora?: Date;
+}
+
 export interface GatewaySimulado {
   /** Sempre 'simulado' (o único modo que a configuração aceita). */
   readonly modo: GatewayMode;
@@ -86,8 +93,11 @@ export interface GatewaySimulado {
   solicitarDiagnostico(numeroCartao: string): Promise<SolicitacaoRegistrada>;
   /** Registra o tratador das compras (um por instância; o segundo é ErroGateway). */
   aoReceberResultado(tratador: TratadorResultado): void;
-  /** Uma varredura completa: entrega as tentativas vencidas, até `limite` (padrão 500). */
-  processarVencidas(opcoes?: { limite?: number }): Promise<ResultadoVarredura>;
+  /**
+   * Uma varredura completa: entrega as tentativas vencidas, até `limite` (padrão 500). `agora` fixa
+   * o instante da varredura (relógio controlado dos testes); sem ele, vale o now() do banco.
+   */
+  processarVencidas(opcoes?: OpcoesVarredura): Promise<ResultadoVarredura>;
   consultarTentativa(tentativaId: string, executor?: Queryable): Promise<TentativaPagamento | null>;
   /** Inicia o laço de varredura (padrão 200 ms; primeira varredura imediata). Idempotente. */
   iniciarWorker(opcoes?: { intervaloMs?: number }): void;

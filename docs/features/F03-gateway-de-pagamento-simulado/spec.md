@@ -156,7 +156,7 @@ graph TD
 | `types.ts` | Novo | Tipos públicos | `ResultadoPagamento`, `PedidoAutorizacao`, `OpcoesSolicitacao`, `SolicitacaoRegistrada`, `EntregaResultado`, `TratadorResultado`, `TentativaPagamento`, `GatewaySimulado` (5.1); `declare module 'fastify'` acrescentando `gateway: GatewaySimulado` a `FastifyInstance` |
 | `erros.ts` | Novo | Erro de domínio | `ErroGateway extends Error` com `codigo` (5.1) e mensagem em pt-BR |
 | `tabela.ts` | Novo | Tabela do brief e sorteio | `FAIXA_RAPIDA_MS = [2200, 4000]`, `FAIXA_LENTA_MS = [30500, 38500]`; `finalDoCartao(numero)`; `regraPorFinal(final)` → `{ resultado, faixa }`; `sortearResposta(numeroCartao, { escala, sortearInteiro })` → `{ finalCartao, resultado, atrasoMs }` (5.2) |
-| `repositorio.ts` | Novo | SQL de `payment_attempts` | `inserirTentativa(executor, dados)`; `buscarTentativa(executor, id)`; `travarProximaVencida(client, origens)`; `marcarEntregue(client, id)`; `registrarFalha(db, id, mensagem)`; traduz a violação de `payment_attempts_origin_reference_key` em `ErroGateway('referencia_duplicada')` (5.3, seção 6) |
+| `repositorio.ts` | Novo | SQL de `payment_attempts` | `inserirTentativa(executor, dados)`; `buscarTentativa(executor, id)`; `travarProximaVencida(client, origens, agora?)`; `marcarEntregue(client, id, agora?)` (`agora`: relógio controlado dos testes, D13); `registrarFalha(db, id, mensagem)`; traduz a violação de `payment_attempts_origin_reference_key` em `ErroGateway('referencia_duplicada')` (5.3, seção 6) |
 | `gateway.ts` | Novo | Fábrica `criarGatewaySimulado({ db, config, log?, sortearInteiro? })` | Implementa `GatewaySimulado`: `solicitarAutorizacao`, `solicitarDiagnostico`, `aoReceberResultado`, `processarVencidas`, `consultarTentativa`, `iniciarWorker`, `pararWorker`; registra o tratador interno de `diagnostico`; mantém o registro de tratadores por instância |
 | `worker.ts` | Novo | Laço de varredura | `criarLacoDeVarredura({ processar, intervaloMs, log })` com `iniciar()` (primeira varredura imediata), `parar()` (espera a varredura em andamento), encadeamento por `setTimeout` com `unref()`, espera de 1 s depois de erro de banco (5.3) |
 
@@ -166,7 +166,7 @@ graph TD
 |---|---|---|---|
 | `app/src/cli/commands/gateway-simular.ts` | Novo | `catraca gateway:simular` | `name = 'gateway:simular'`, `description = 'Simula um pagamento no gateway e mostra o resultado e o tempo'`; `run({ args, config, db })` conforme 5.4; usa `criarGatewaySimulado` com logger silencioso; nunca imprime o número completo |
 | `app/migrations/AAAAMMDDHHMMSS_create_payment_attempts.sql` | Novo | Tabela e índices | Seção 6. Timestamp UTC gerado na implementação com `date -u +%Y%m%d%H%M%S` (necessariamente posterior a `20261125120000`); nome distinto de qualquer migration da F02 |
-| `app/test/helpers/gateway.ts` | Novo (arquivo novo na pasta de auxiliares da F01; nenhum existente é editado) | Apoio aos testes das consumidoras | `vencerTentativas(db, { referencias? })` → torna pendentes vencidas agora (`delay_ms = 0`, `due_at = next_delivery_at = requested_at`), devolve a quantidade; `entregarVencidas(app)` → `app.gateway.processarVencidas()`; `aguardarEntrega(db, tentativaId, { timeoutMs })` → espera `delivered_at` por consulta a cada 20 ms |
+| `app/test/helpers/gateway.ts` | Novo (arquivo novo na pasta de auxiliares da F01; nenhum existente é editado) | Apoio aos testes das consumidoras | `vencerTentativas(db, { referencias? })` → torna pendentes vencidas agora (`delay_ms = 0`, `due_at = next_delivery_at = requested_at`), devolve a quantidade; `entregarVencidas(app)` → `app.gateway.processarVencidas()`; `aguardarEntrega(db, tentativaId, { timeoutMs })` → espera `delivered_at` por consulta a cada 20 ms. Testes de tempo (D13): `varrerEm(app, instante)` → `processarVencidas({ agora })`; `instanteAposSolicitacao(db, referencias, 'primeira' \| 'ultima', ms)` e `instanteDaTentativa(db, referencia, 'due_at' \| 'next_delivery_at', ms)` → instantes calculados dos carimbos do banco; `fixarAtraso(db, referencias, ms)` → fixa `delay_ms`/`due_at` com o worker parado; `atrasosSorteados(db, referencias)` |
 | `app/test/f03/*.test.ts` | Novo | Testes da F03 | Seção 7 |
 
 **Documentação (fase final):**
@@ -207,7 +207,7 @@ A interface pública usa os nomes de domínio pedidos para a F05 (pt-BR); identi
 | `solicitarAutorizacao(pedido, opcoes?)` → `Promise<SolicitacaoRegistrada>` | Valida `numeroCartao` (senão `ErroGateway('cartao_invalido')`) e `referencia` (senão `referencia_invalida`) **antes** de tocar no banco; sorteia (5.2); grava a tentativa com `origin = 'compra'` usando `opcoes.transacao` ou o pool; retorna sem esperar nada (um `INSERT`). Referência já usada → `referencia_duplicada` (numa transação do chamador, a transação fica abortada e o chamador deve desfazê-la). Nunca registra o número completo em lugar nenhum |
 | `solicitarDiagnostico(numeroCartao)` → `Promise<SolicitacaoRegistrada>` | Igual, com `origin = 'diagnostico'` e `referencia = newId('sim')`; usado só pela CLI e pelos testes |
 | `aoReceberResultado(tratador)` → `void` | Registra o tratador da origem `compra` nesta instância; segundo registro → `ErroGateway('tratador_ja_registrado')`. Pode ser chamado antes ou depois de o worker iniciar (vale a partir da varredura seguinte) |
-| `processarVencidas({ limite? })` → `Promise<{ entregues: number; falhas: number }>` | Executa uma varredura completa (5.3), até `limite` (padrão 500) entregas; usado pelo worker e pelos testes |
+| `processarVencidas({ limite?, agora? })` → `Promise<{ entregues: number; falhas: number }>` | Executa uma varredura completa (5.3), até `limite` (padrão 500) entregas; usado pelo worker e pelos testes. `agora` (só nos testes, D13) fixa o instante da varredura: seleciona `next_delivery_at <= agora` e grava `delivered_at = agora`; sem ele, `now()`/`clock_timestamp()` do banco |
 | `consultarTentativa(tentativaId, executor?)` → `Promise<TentativaPagamento \| null>` | Leitura de uma tentativa |
 | `iniciarWorker({ intervaloMs? })` | Inicia o laço (padrão `INTERVALO_VARREDURA_MS = 200`); idempotente; loga `gateway: worker iniciado` |
 | `pararWorker()` → `Promise<void>` | Para o laço e espera a varredura em andamento terminar; idempotente; loga `gateway: worker parado` se estava rodando |
@@ -398,7 +398,7 @@ CREATE INDEX payment_attempts_pending_idx ON payment_attempts (next_delivery_at)
 
 ## 7. Estratégia de testes
 
-Todos rodam pelo `npm run gates` (banco `catraca_test`, `NODE_ENV=test`). Cada teste ligado a critério leva o ID no nome. Testes que precisam do worker criam a aplicação com `backgroundJobs: false` e chamam `app.gateway.iniciarWorker({ intervaloMs: 20 })` (ou `processarVencidas()`), salvo onde indicado. Tempos reais (escala 1) só nas faixas rápidas; as lentas usam escala.
+Todos rodam pelo `npm run gates` (banco `catraca_test`, `NODE_ENV=test`). Cada teste ligado a critério leva o ID no nome. Testes que precisam do worker criam a aplicação com `backgroundJobs: false` e chamam `app.gateway.iniciarWorker({ intervaloMs: 20 })` (ou `processarVencidas()`), salvo onde indicado. Tempos (D13): as faixas do brief são verificadas com relógio controlado (`processarVencidas({ agora })`, escala 1, sorteio real, sem esperar); o tempo real fica para o worker de verdade, com atraso fixado no início da faixa rápida e folga de segundos; nenhum teste compara o timer do Node com o relógio do banco.
 
 **Estrutura:**
 
@@ -441,9 +441,9 @@ Todos rodam pelo `npm run gates` (banco `catraca_test`, `NODE_ENV=test`). Cada t
 
 | Teste | Asserções |
 |---|---|
-| `não entrega antes do prazo` | `processarVencidas` antes de `due_at` → 0 entregues |
+| `não entrega antes do prazo` | relógio controlado 1 ms antes do `due_at` mais cedo → 0 entregues |
 | `entrega a tentativa vencida ao tratador com a transação e marca delivered_at no mesmo commit` | tratador escreve numa tabela auxiliar (schema `f03_teste`, criado e removido pelo arquivo); efeito e marca presentes; `delivery_attempts = 1`; `EntregaResultado` completo |
-| `erro no tratador desfaz o efeito, grava last_error e reentrega na varredura seguinte uma única vez` | 1ª: sem efeito, `delivery_attempts = 1`, `last_error`, `next_delivery_at` ≈ +0,2 s; 2ª varredura após 0,2 s: efeito único, `delivery_attempts = 2`, `last_error` nulo |
+| `erro no tratador desfaz o efeito, grava last_error e reentrega na varredura seguinte uma única vez` | 1ª: sem efeito, `delivery_attempts = 1`, `last_error`, `next_delivery_at` ≈ +0,2 s; relógio controlado: 1 ms antes de `next_delivery_at` nada, 1 ms depois efeito único, `delivery_attempts = 2`, `last_error` nulo |
 | `sem tratador registrado, tentativas de compra ficam pendentes sem contar tentativa de entrega` | `delivery_attempts = 0`; registrar o tratador depois → entregue na próxima varredura |
 | `tentativas de diagnóstico são entregues pelo tratador interno sem tratador de compra` | `delivered_at` preenchido |
 | `aoReceberResultado recusa um segundo tratador` | `tratador_ja_registrado` |
@@ -455,16 +455,17 @@ Todos rodam pelo `npm run gates` (banco `catraca_test`, `NODE_ENV=test`). Cada t
 
 | Teste | Asserções |
 |---|---|
-| `F03-CA06 tentativa pendente criada antes do reinício é entregue no prazo original por um worker novo` | app A solicita (escala 0,05, final `0003`) e fecha; app B inicia o worker; entrega única com `delivered_at` em `[due_at, due_at + 0,25 s]` |
-| `F03-CA06 prazo vencido com a aplicação parada é entregue logo na primeira varredura` | tentativa vencida antes de B subir; com o intervalo padrão (200 ms), `delivered_at` ≤ início do worker + 1 s; `delivery_attempts = 1` |
+| `F03-CA06 tentativa pendente criada antes do reinício é entregue no prazo original por um worker novo` | app A solicita (escala 0,05, final `0003`) e fecha; app B inicia o worker; entrega única, prazo igual ao da solicitação, `delivered_at` em `[due_at, due_at + 2 s]` (D13) |
+| `F03-CA06 prazo vencido com a aplicação parada é entregue logo na primeira varredura` | tentativa vencida (`vencerTentativas`) antes de B subir; com o intervalo padrão (200 ms), `delivered_at` ≤ início do worker + 5 s (o limite do F03-CA06); `delivery_attempts = 1` (D13) |
 | `F03-CA06 dois workers concorrentes entregam cada tentativa uma única vez` | 60 tentativas vencidas; duas instâncias com `processarVencidas` em paralelo, 3 rodadas; tratador grava efeito com chave única por referência; 60 efeitos, 60 `delivery_attempts = 1`, nenhum erro |
 
-**`tempos.test.ts`** (o primeiro teste usa o worker real com o intervalo padrão de 200 ms e escala 1)
+**`tempos.test.ts`** (D13: relógio controlado para as faixas; tempo real só com o worker de verdade e folga de segundos)
 
 | Teste | Asserções |
 |---|---|
-| `F03-CA01 F03-CA02 F03-CA05 CF02 com a configuração padrão os cartões rápidos são entregues entre 2 e 5 s` | `createTestApp({ backgroundJobs: true })` sem variáveis de gateway: `modo = 'simulado'`, `escala = 1`; solicita `…0001`, `…0002`, `…0009`; aos 1,9 s todas pendentes; resultados `aprovado`/`recusado`/`recusado`; `delivered_at − requested_at` em [2,0; 5,0] s |
-| `F03-CA03 F03-CA04 com escala 0,1 os cartões lentos ficam pendentes aos 2,9 s e são entregues entre 3,0 e 4,0 s` | `createTestApp` com `GATEWAY_DELAY_SCALE=0.1` e worker de 20 ms; `…0003` → `aprovado`, `…0004` → `recusado`; pendentes aos 2,9 s; tempo em [3,0; 4,0] s (as faixas do brief × 0,1) |
+| `F03-CA01 F03-CA02 F03-CA05 relógio controlado: com a configuração padrão, os cartões rápidos não têm resultado antes de 2 s e são entregues até 5 s` | sem variáveis de gateway (escala 1); solicita `…0001`, `…0002`, `…0009`; `delay_ms` em [2200; 4000] e `due_at − requested_at = delay_ms`; varredura 1 ms antes de a primeira completar 2 s → nada; varredura quando a última completa 5 s → 3 entregues, uma vez, `aprovado`/`recusado`/`recusado` |
+| `F03-CA03 F03-CA04 relógio controlado: com a configuração padrão, os cartões lentos não têm resultado aos 29 s, nem antes do prazo, e são entregues entre 30 e 40 s` | escala 1; `delay_ms` em [30500; 38500]; varreduras aos 29 s, aos 29,999 s e 1 ms antes do prazo mais cedo → nada; quando a última completa 40 s → `…0003` `aprovado`, `…0004` `recusado` |
+| `F03-CA01 F03-CA02 CF02 tempo real: com a configuração padrão, o worker da aplicação entrega sozinho entre 2 e 5 s (atraso fixado em 2,2 s)` | `createTestApp({ backgroundJobs: true })` sem variáveis de gateway; `fixarAtraso(2200)` antes do `ready()` (worker padrão, 200 ms); `delivered_at − requested_at` em [2,2; 5,0] s (2,8 s de folga); `delivery_attempts = 1` |
 
 **`escala-atraso.test.ts`** (somente F03-CA08; o contrato roda este arquivo isolado)
 
@@ -472,7 +473,7 @@ Todos rodam pelo `npm run gates` (banco `catraca_test`, `NODE_ENV=test`). Cada t
 |---|---|
 | `F03-CA08 sem variáveis de ambiente a escala é 1 e os atrasos ficam nas faixas da tabela` | `loadConfig({})` → `delayScale = 1`; 200 sorteios de cada faixa dentro de [2200; 4000] e [30500; 38500] |
 | `F03-CA08 GATEWAY_DELAY_SCALE fora de NODE_ENV=test não altera os atrasos` | `loadConfig({ NODE_ENV: 'production', GATEWAY_DELAY_SCALE: '0.01' })` → escala 1; tentativa `…0003` gravada com `delay_ms` em [30500; 38500] |
-| `F03-CA08 com NODE_ENV=test e GATEWAY_DELAY_SCALE=0.01 o prazo escala e a entrega acontece no prazo escalado` | `delay_ms` em [305; 385]; com worker de 20 ms, entregue com tempo em [0,30; 0,50] s |
+| `F03-CA08 com NODE_ENV=test e GATEWAY_DELAY_SCALE=0.01 o prazo escala e a entrega acontece no prazo escalado` | `delay_ms` em [305; 385]; com worker de 20 ms, entregue com tempo ≥ `delay_ms` e até `due_at` + 2 s (D13) |
 
 **`cli.test.ts`** (aplicação de teste com worker de 20 ms; configuração da CLI com escala 0,01)
 
@@ -569,3 +570,4 @@ Preenchido pelo implementador na fase Documentação: cada diferença entre esta
 | D10 | `retomada.test.ts`: a aplicação B do primeiro teste usa worker de 20 ms (a tolerância de 0,25 s sobre o prazo fica com folga); o segundo teste sobe B com `backgroundJobs: true` e `ready()` (caminho real do `onReady`, intervalo padrão de 200 ms). | A spec não fixava o intervalo; o segundo teste exercita o mesmo caminho do reinício do container. |
 | D11 | Testes a mais: `faixas internas ficam dentro das faixas do brief` (tabela), `falhas seguidas do tratador aumentam a espera até 5 s` (worker) e `gateway:simular com erro inesperado sai com 1` (cli); `escala-atraso` confere também `NODE_ENV=development`. | Cobrem regras da spec que não tinham teste próprio. |
 | D12 | `--sem-esperar` repetido conta como argumento extra (mensagem de uso, código 2). | A spec não tratava o caso; "argumento extra" é a regra mais próxima. |
+| D13 | Testes de tempo estáveis (2026-12-06, depois da avaliação do desafio). `processarVencidas` ganhou `agora` opcional, que só os testes usam como relógio controlado: a varredura seleciona `next_delivery_at <= agora` e grava `delivered_at = agora`. Os testes de tempo da F03, F05, F06 (CF09) e F07 foram reescritos. As faixas do brief são verificadas na escala 1, com o sorteio real e sem esperar. Os testes de tempo real fixam o atraso em 2,2 s antes de o worker começar. Limites inferiores saem dos carimbos do banco. Nenhuma comparação entre o timer do Node e o relógio do banco sobrou. As folgas de latência passaram a ser de segundos (retomada: 2 s sobre o prazo e 5 s depois da volta, o limite do F03-CA06; escala 0,01: 2 s sobre o prazo). Os helpers estão em `app/test/helpers/gateway.ts`, e a regra está em "Testes de tempo" no `AGENTS.md`. | Em cinco execuções de `npm run gates` na `main`, o avaliador viu falhas de tempo, a cada vez num teste diferente. Duas aconteceram com a máquina ociosa: `tempos` da F03 contou errado os cartões lentos aos 2,9 s com escala 0,1, e o da F05 resolveu em 5,6 s com teto de 4,0 s. A causa: com escala 0,1 as faixas internas viram 3,05–3,85 s, e a leitura "aos 2,9 s" e o teto de 4,0 s ficavam a 150 ms das bordas. As folgas da seção 5.2 valem na escala 1. A escala dividia as folgas por 10, mas não diminuía os atrasos da máquina (timers, Docker, banco). Além disso, `sleep` do Node e `clock_timestamp()` do banco não andam juntos: aqui o `sleep(1900)` terminou antes de o banco marcar 1,9 s. O produto não mudou: sem `agora`, a varredura é a mesma. |

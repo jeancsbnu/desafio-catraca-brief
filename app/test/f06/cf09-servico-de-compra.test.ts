@@ -2,9 +2,11 @@
 // confirmado em até 5 s com o worker real e os tempos padrão); quando o serviço indica 0 vagas, a
 // vitrine exibe Ingressos esgotados, e a recusa do gateway devolve a vaga e o formulário.
 import { describe, expect, it } from 'vitest';
+import { FAIXA_RAPIDA_MS } from '../../src/features/gateway/public.js';
 import { createTestApp } from '../helpers/app.js';
 import { testDb } from '../helpers/db.js';
 import { insertTestEvent } from '../helpers/events.js';
+import { fixarAtraso } from '../helpers/gateway.js';
 import { seedAccounts } from '../helpers/seed.js';
 import { settlePayments } from '../helpers/tickets.js';
 import {
@@ -22,9 +24,10 @@ import {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('F06 CF09 serviço de compra', () => {
-  it('CF09 com o worker real e os tempos padrão, a compra pela vitrine nasce pendente e fica confirmado em até 5 s', async () => {
+  it('CF09 com o worker real e os tempos padrão, a compra pela vitrine nasce pendente e fica confirmado em até 5 s (atraso fixado em 2,2 s)', async () => {
+    // Tempo real sem margens de milissegundos (ver "Testes de tempo" no AGENTS.md): o atraso vai para
+    // o início da faixa rápida antes de o worker começar, e a folga até o teto de 5 s é de 2,8 s.
     const { app, db, config } = await createTestApp({
-      backgroundJobs: true,
       config: { GATEWAY_MODE: undefined, GATEWAY_DELAY_SCALE: undefined },
     });
     expect(config.gateway).toEqual({ mode: 'simulado', delayScale: 1 });
@@ -36,6 +39,10 @@ describe('F06 CF09 serviço de compra', () => {
     expect((await postPurchase(app, buyer.cookie, event.id, CARD_OK)).statusCode).toBe(302);
     const first = await get(app, '/meus-ingressos?ok=compra', buyer.cookie);
     expect(ticketRows(first.body).map((row) => row.label)).toEqual(['pendente']);
+    const { rows: tickets } = await db.query<{ id: string }>('SELECT id FROM tickets WHERE event_id = $1', [event.id]);
+    await fixarAtraso(db, tickets.map((ticket) => ticket.id), FAIXA_RAPIDA_MS[0]);
+    // O mesmo worker que a aplicação inicia no onReady (intervalo padrão de 200 ms).
+    app.gateway.iniciarWorker();
 
     let label = 'pendente';
     let age = 0;
@@ -47,7 +54,7 @@ describe('F06 CF09 serviço de compra', () => {
       );
       age = rows[0]?.age ?? 0;
       label = ticketRows((await get(app, '/meus-ingressos', buyer.cookie)).body)[0]?.label ?? '';
-      if (label !== 'pendente' || age > 5.5) break;
+      if (label !== 'pendente' || age > 15) break;
     }
     expect(label).toBe('confirmado');
     // Visto na página até ~0,5 s depois da entrega (intervalo da consulta); a janela exata vem do banco.
@@ -56,7 +63,7 @@ describe('F06 CF09 serviço de compra', () => {
       'SELECT EXTRACT(EPOCH FROM status_changed_at - created_at)::float8 AS seconds FROM tickets WHERE event_id = $1',
       [event.id],
     );
-    expect(rows[0]?.seconds).toBeGreaterThanOrEqual(2);
+    expect(rows[0]?.seconds).toBeGreaterThanOrEqual(FAIXA_RAPIDA_MS[0] / 1000);
     expect(rows[0]?.seconds).toBeLessThanOrEqual(5);
   });
 

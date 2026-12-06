@@ -325,8 +325,10 @@ describe('F05 compra', () => {
     setTimeout(release, 1000);
     await holder;
     expect(error?.code).toBe('55P03');
+    // Desiste no lock_timeout de 5 s (não antes) e não fica esperando a trava ser liberada (1 s
+    // depois do erro): o teto de 9 s só separa "desistiu" de "esperou", com folga para máquina carregada.
     expect(elapsed).toBeGreaterThanOrEqual(4900);
-    expect(elapsed).toBeLessThan(6500);
+    expect(elapsed).toBeLessThan(9000);
     expect(await countRows(db, 'tickets')).toBe(0);
     expect(await countRows(db, 'payment_attempts')).toBe(0);
   });

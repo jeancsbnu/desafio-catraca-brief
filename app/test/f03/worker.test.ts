@@ -4,7 +4,7 @@ import { ErroGateway, type EntregaResultado } from '../../src/features/gateway/p
 // Módulos de F01–F04 (sem o ingressos da F05, que registra o próprio tratador/provedor).
 import { createBaseTestApp as createTestApp } from '../helpers/base-features.js';
 import { testDb } from '../helpers/db.js';
-import { aguardarEntrega, vencerTentativas } from '../helpers/gateway.js';
+import { aguardarEntrega, instanteDaTentativa, varrerEm, vencerTentativas } from '../helpers/gateway.js';
 
 // Tabela auxiliar onde os tratadores de exemplo gravam o "efeito" (o que a F05 faria no ingresso).
 const EFEITOS = 'f03_teste.efeitos';
@@ -51,12 +51,17 @@ afterAll(async () => {
 
 describe('F03 worker: varredura, tratadores e ciclo de vida', () => {
   it('não entrega antes do prazo', async () => {
-    const { app } = await createTestApp();
+    const { app, db } = await createTestApp();
     app.gateway.aoReceberResultado(async () => {});
     const compra = await app.gateway.solicitarAutorizacao({ referencia: 'tkt_cedo', numeroCartao: '4000000000000001' });
     const diagnostico = await app.gateway.solicitarDiagnostico('4000000000000002');
 
-    expect(await app.gateway.processarVencidas()).toEqual({ entregues: 0, falhas: 0 });
+    // Relógio controlado: 1 ms antes do prazo mais cedo das duas tentativas.
+    const antesDosPrazos = await Promise.all(
+      [compra.referencia, diagnostico.referencia].map((referencia) => instanteDaTentativa(db, referencia, 'due_at', -1)),
+    );
+    const antesDoPrimeiroPrazo = new Date(Math.min(...antesDosPrazos.map((instante) => instante.getTime())));
+    expect(await varrerEm(app, antesDoPrimeiroPrazo)).toEqual({ entregues: 0, falhas: 0 });
     for (const id of [compra.tentativaId, diagnostico.tentativaId]) {
       expect(await app.gateway.consultarTentativa(id)).toMatchObject({
         entregueEm: null,
@@ -149,10 +154,15 @@ describe('F03 worker: varredura, tratadores e ciclo de vida', () => {
     expect(depoisDaFalha?.espera).toBeGreaterThan(0.19);
     expect(depoisDaFalha?.espera).toBeLessThan(0.21);
 
-    // Antes da espera de 0,2 s, a tentativa não volta.
-    expect(await app.gateway.processarVencidas()).toEqual({ entregues: 0, falhas: 0 });
-    await sleep(250);
-    expect(await app.gateway.processarVencidas()).toEqual({ entregues: 1, falhas: 0 });
+    // Relógio controlado: 1 ms antes do fim da espera de 0,2 s, a tentativa não volta; logo depois, volta.
+    expect(await varrerEm(app, await instanteDaTentativa(db, 'tkt_falha', 'next_delivery_at', -1))).toEqual({
+      entregues: 0,
+      falhas: 0,
+    });
+    expect(await varrerEm(app, await instanteDaTentativa(db, 'tkt_falha', 'next_delivery_at', 1))).toEqual({
+      entregues: 1,
+      falhas: 0,
+    });
     expect(await efeitos()).toEqual([{ referencia: 'tkt_falha', resultado: 'recusado', tentativa: 2 }]);
     expect(await linha(solicitacao.tentativaId)).toMatchObject({
       delivered: true,
@@ -284,10 +294,10 @@ describe('F03 worker: varredura, tratadores e ciclo de vida', () => {
     // Com backgroundJobs, a aplicação entrega sozinha (inclusive o que já estava vencido).
     const comWorker = await createTestApp({ backgroundJobs: true });
     await comWorker.app.ready();
-    await aguardarEntrega(comWorker.db, pendente.tentativaId, { timeoutMs: 1500 });
+    await aguardarEntrega(comWorker.db, pendente.tentativaId, { timeoutMs: 10_000 });
     const nova = await comWorker.app.gateway.solicitarDiagnostico('4000000000000002');
     await vencerTentativas(comWorker.db);
-    await aguardarEntrega(comWorker.db, nova.tentativaId, { timeoutMs: 1500 });
+    await aguardarEntrega(comWorker.db, nova.tentativaId, { timeoutMs: 10_000 });
 
     // Depois do close, nada mais é entregue.
     await comWorker.app.close();

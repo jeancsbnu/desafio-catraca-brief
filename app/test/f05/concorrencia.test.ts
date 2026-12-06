@@ -208,7 +208,8 @@ describe('F05 concorrência: lotação sob rajada (R07)', () => {
       await holder;
     }
     expect(resultB.ok).toBe(true);
-    expect(elapsedB).toBeLessThan(500);
+    // Se esperasse a trava de A, só terminaria no lock_timeout (5 s): 2 s separam os casos com folga.
+    expect(elapsedB).toBeLessThan(2000);
     expect(aDoneWhileLocked).toBe(false);
     expect(aTicketsWhileLocked).toBe(0);
     const resultA = (await purchaseA) as PurchaseResult;

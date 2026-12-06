@@ -85,40 +85,48 @@ export async function buscarTentativa(executor: Queryable, id: string): Promise<
  * Trava a próxima tentativa vencida de uma das origens (dentro da transação de entrega).
  * SKIP LOCKED: outro worker nunca espera pela mesma linha; FOR UPDATE reavalia o WHERE depois da
  * trava, então uma tentativa recém-entregue por outro worker não volta.
+ * `agora`: instante da varredura; sem ele, o now() do banco. Os testes passam um instante fixo
+ * (relógio controlado) para verificar as faixas de tempo sem esperar nem depender do relógio real.
  */
 export async function travarProximaVencida(
   client: DbClient,
   origens: readonly OrigemTentativa[],
+  agora?: Date,
 ): Promise<LinhaTentativa | null> {
   if (origens.length === 0) return null;
   const { rows } = await client.query<LinhaTentativa>(
     `SELECT ${COLUNAS}
        FROM payment_attempts
       WHERE delivered_at IS NULL
-        AND next_delivery_at <= now()
+        AND next_delivery_at <= coalesce($2::timestamptz, now())
         AND origin = ANY($1::text[])
       ORDER BY next_delivery_at, id
       LIMIT 1
         FOR UPDATE SKIP LOCKED`,
-    [origens],
+    [origens, agora ?? null],
   );
   return rows[0] ?? null;
 }
 
-/** Marca a entrega na mesma transação do tratador; devolve null se a linha já estava entregue. */
+/**
+ * Marca a entrega na mesma transação do tratador; devolve null se a linha já estava entregue.
+ * `agora`: o instante da varredura do relógio controlado (a mesma de travarProximaVencida), para que
+ * delivered_at fique no tempo simulado e respeite delivered_at >= due_at; sem ele, clock_timestamp().
+ */
 export async function marcarEntregue(
   client: DbClient,
   id: string,
+  agora?: Date,
 ): Promise<{ requestedAt: Date; deliveredAt: Date; deliveryAttempts: number } | null> {
   const { rows } = await client.query<{ requested_at: Date; delivered_at: Date; delivery_attempts: number }>(
     `UPDATE payment_attempts
-        SET delivered_at = clock_timestamp(),
+        SET delivered_at = coalesce($2::timestamptz, clock_timestamp()),
             delivery_attempts = delivery_attempts + 1,
             last_error = NULL,
             updated_at = clock_timestamp()
       WHERE id = $1 AND delivered_at IS NULL
       RETURNING requested_at, delivered_at, delivery_attempts`,
-    [id],
+    [id, agora ?? null],
   );
   const row = rows[0];
   return row === undefined

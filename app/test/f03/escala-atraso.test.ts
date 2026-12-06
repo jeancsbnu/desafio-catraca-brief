@@ -67,13 +67,17 @@ describe('F03-CA08 escala de atraso do gateway', () => {
     expect(delay_ms).toBeLessThanOrEqual(385);
 
     app.gateway.iniciarWorker({ intervaloMs: 20 });
-    const entregue = await aguardarEntrega(db, solicitacao.tentativaId, { timeoutMs: 2000 });
+    const entregue = await aguardarEntrega(db, solicitacao.tentativaId, { timeoutMs: 10_000 });
     expect(entregue.resultado).toBe('aprovado');
-    const { rows } = await db.query<{ segundos: number }>(
-      'SELECT EXTRACT(EPOCH FROM delivered_at - requested_at)::float8 AS segundos FROM payment_attempts WHERE id = $1',
+    // Carimbos do banco: entregue no prazo escalado (nunca antes dele) e logo depois, longe dos 30,5 s
+    // sem escala. A folga de 2 s sobre o prazo cobre uma máquina carregada (ver "Testes de tempo").
+    const { rows } = await db.query<{ segundos: number; logo_depois: boolean }>(
+      `SELECT EXTRACT(EPOCH FROM delivered_at - requested_at)::float8 AS segundos,
+              delivered_at <= due_at + interval '2 seconds' AS logo_depois
+         FROM payment_attempts WHERE id = $1`,
       [solicitacao.tentativaId],
     );
-    expect(rows[0]?.segundos).toBeGreaterThanOrEqual(0.3);
-    expect(rows[0]?.segundos).toBeLessThanOrEqual(0.5);
+    expect(rows[0]?.segundos).toBeGreaterThanOrEqual(delay_ms / 1000);
+    expect(rows[0]?.logo_depois).toBe(true);
   });
 });

@@ -52,6 +52,13 @@ Todos na raiz do repositório. Pré-requisitos do host: Docker (com Compose v2),
 - **Migrations:** arquivo novo em `app/migrations/` com nome `$(date -u +%Y%m%d%H%M%S)_<nome_em_snake_case>.sql`; aplicadas na subida, em ordem de nome, uma transação por arquivo. Nunca edite uma migration já integrada à `main` (o runner recusa checksum diferente): crie outra.
 - **CLI de diagnóstico:** arquivo novo em `app/src/cli/commands/` exportando `name`, `description` e `run({ args, config, db, print })` vira `catraca <nome>`.
 - **Testes:** em `app/test/<fNN>/` (ex.: `app/test/f02/`), com o ID do critério no nome do teste (ex.: `F02-CA01 ...`). Helpers em `app/test/helpers/`: `createTestApp`, `testDb`, `resetDatabase`, `withTemporaryDatabase`, `seedAccounts`. O banco é limpo antes de cada teste; os testes só rodam num banco terminado em `_test`.
+- **Testes de tempo:** os gates precisam passar sempre, inclusive numa máquina carregada. Nenhum teste compara o timer do Node (`sleep`, `Date.now`) com o relógio do banco, e nenhuma margem é de milissegundos.
+  - **Faixas do brief** (2–5 s, 30–40 s, pendente aos 29 s): use o relógio controlado, na escala 1, com o sorteio real e sem esperar. `varrerEm(app, instante)` roda a varredura num instante calculado dos carimbos do banco (`instanteAposSolicitacao`, `instanteDaTentativa`).
+  - **Worker de verdade** (tempo real): fixe o atraso antes de iniciar o worker, com `fixarAtraso(db, refs, FAIXA_RAPIDA_MS[0])`. Assim sobram 2,8 s até o teto de 5 s.
+  - **Limite inferior** ("nunca antes de"): confira pelos carimbos gravados (`delivered_at`, `status_changed_at`), nunca observando num instante.
+  - **Limites superiores de latência:** use folga de segundos.
+
+  Os helpers ficam em `app/test/helpers/gateway.ts`.
 - **Dados:** IDs `text` com prefixo (`usr_`, `evt_`, `tkt_`, `pay_`) via `newId(prefixo)`; dinheiro sempre em centavos (inteiro); datas `timestamptz`; fuso do produto `America/Sao_Paulo` (`formatBRL`, `formatDateTimeBR`, `toIsoWithOffset` em `app/src/core/format.ts`).
 - **Configuração:** variáveis de ambiente com padrão em `app/src/config.ts` (`DATABASE_URL`, `PORT`, `SESSION_SECRET`, `GATEWAY_MODE=simulado`, `GATEWAY_DELAY_SCALE` só com `NODE_ENV=test`, `PARTNER_API_KEY`, `LOG_LEVEL`); nenhuma é obrigatória e não existe chave de pagamento.
 - **Estilo:** identificadores em inglês; textos de interface, logs e mensagens em pt-BR. O projeto não tem formatador automático; o ESLint roda só em `app/`.

@@ -139,7 +139,8 @@ describe('F08 concorrência do check-in', () => {
       const response = await postCheckIn(app, cookieA, eventB.id, ticket.code);
       const elapsed = performance.now() - startedAt;
       expect(response.result).toBe('liberada');
-      expect(elapsed).toBeLessThan(500);
+      // Se esperasse a trava do outro evento, ficaria parado até o ROLLBACK abaixo: 2 s separam os casos.
+      expect(elapsed).toBeLessThan(2000);
     } finally {
       await client.query('ROLLBACK');
       client.release();

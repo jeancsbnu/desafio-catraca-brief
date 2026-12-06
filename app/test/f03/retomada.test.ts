@@ -43,19 +43,21 @@ describe('F03 retomada depois de reinício e entrega única', () => {
       entregas.push(entrega.referencia);
     });
     b.app.gateway.iniciarWorker({ intervaloMs: 20 });
-    expect(await b.app.gateway.consultarTentativa(solicitacao.tentativaId)).toMatchObject({ entregueEm: null });
 
-    const entregue = await aguardarEntrega(b.db, solicitacao.tentativaId, { timeoutMs: 4000 });
+    const entregue = await aguardarEntrega(b.db, solicitacao.tentativaId, { timeoutMs: 10_000 });
+    // Prazo original: o mesmo instante gravado na solicitação (nada é sorteado de novo no reinício).
     expect(entregue.prazo.getTime()).toBe(solicitacao.prazo.getTime());
     expect(entregue).toMatchObject({ resultado: 'aprovado', tentativasDeEntrega: 1 });
-    const { rows } = await b.db.query<{ no_prazo: boolean; ate_250ms: boolean; atraso_ok: boolean }>(
+    // Carimbos do banco, sem comparar com o timer do Node: nunca antes do prazo e logo depois dele
+    // (a folga de 2 s cobre uma máquina carregada; o worker de teste varre a cada 20 ms).
+    const { rows } = await b.db.query<{ no_prazo: boolean; logo_depois: boolean; atraso_ok: boolean }>(
       `SELECT delivered_at >= due_at AS no_prazo,
-              delivered_at <= due_at + interval '250 milliseconds' AS ate_250ms,
+              delivered_at <= due_at + interval '2 seconds' AS logo_depois,
               delay_ms BETWEEN 1525 AND 1925 AS atraso_ok
          FROM payment_attempts WHERE id = $1`,
       [solicitacao.tentativaId],
     );
-    expect(rows).toEqual([{ no_prazo: true, ate_250ms: true, atraso_ok: true }]);
+    expect(rows).toEqual([{ no_prazo: true, logo_depois: true, atraso_ok: true }]);
 
     await sleep(100);
     expect(entregas).toEqual(['tkt_reinicio']);
@@ -68,9 +70,10 @@ describe('F03 retomada depois de reinício e entrega única', () => {
       numeroCartao: '4000000000000001',
     });
     await a.app.close();
-    await sleep(400); // o prazo (110–200 ms) vence com a aplicação parada
-
+    // O prazo vence com a aplicação parada (sem esperar: prazo = solicitação).
     const db = testDb();
+    expect(await vencerTentativas(db, { referencias: ['tkt_parada'] })).toBe(1);
+
     const { rows: antes } = await db.query<{ pendente: boolean; vencida: boolean }>(
       'SELECT delivered_at IS NULL AS pendente, due_at < clock_timestamp() AS vencida FROM payment_attempts WHERE id = $1',
       [solicitacao.tentativaId],
@@ -86,13 +89,14 @@ describe('F03 retomada depois de reinício e entrega única', () => {
     const { rows: inicio } = await db.query<{ t: Date }>('SELECT clock_timestamp() AS t');
     await b.app.ready();
 
-    await aguardarEntrega(db, solicitacao.tentativaId, { timeoutMs: 2000 });
-    const { rows } = await db.query<{ ate_1s: boolean; delivery_attempts: number }>(
-      `SELECT delivered_at <= $2::timestamptz + interval '1 second' AS ate_1s, delivery_attempts
+    await aguardarEntrega(db, solicitacao.tentativaId, { timeoutMs: 10_000 });
+    // F03-CA06: em até 5 s depois de a aplicação voltar (no relógio do banco).
+    const { rows } = await db.query<{ ate_5s: boolean; delivery_attempts: number }>(
+      `SELECT delivered_at <= $2::timestamptz + interval '5 seconds' AS ate_5s, delivery_attempts
          FROM payment_attempts WHERE id = $1`,
       [solicitacao.tentativaId, inicio[0]?.t],
     );
-    expect(rows).toEqual([{ ate_1s: true, delivery_attempts: 1 }]);
+    expect(rows).toEqual([{ ate_5s: true, delivery_attempts: 1 }]);
     await sleep(300);
     expect(entregas).toEqual(['tkt_parada']);
   });

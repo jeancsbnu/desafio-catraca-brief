@@ -117,7 +117,8 @@ describe('F09 consistência da leitura do painel', () => {
       const panel = await loadEventPanel(testDb(), event.id);
       const elapsed = performance.now() - started;
       expect(panel).toEqual<EventPanel>({ confirmed: 1, pending: 0, checkIns: 0, availableSeats: 3, revenueCents: 1000, refunded: 0 });
-      expect(elapsed).toBeLessThan(500);
+      // Se esperasse a trava, ficaria parado até o ROLLBACK abaixo: 2 s separam os casos com folga.
+      expect(elapsed).toBeLessThan(2000);
     } finally {
       await holder.query('ROLLBACK');
       holder.release();

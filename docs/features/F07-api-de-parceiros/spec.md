@@ -485,12 +485,12 @@ Todos rodam pelo `npm run gates` (banco `catraca_test`, `NODE_ENV=test`, arquivo
 | `CF12 rajadas simultâneas em dois eventos vendem exatamente a lotação de cada um` | lotação 5 e 3, 30 compras em cada, todas juntas → `202` 5 e 3 |
 | `CF12 rajada pela API junto com compras pelo canal vitrine respeita a lotação` | 15 `fetch` + 15 `app.tickets.purchase` com conta (canal `vitrine`) no mesmo `Promise.all`, lotação 5 → 5 criados no total |
 
-**`tempos.test.ts`** (worker real da F03)
+**`tempos.test.ts`** (D7: tempo real só com o worker de verdade e folga de segundos; relógio controlado da F03 para a faixa lenta)
 
 | Teste | Asserções |
 |---|---|
-| `F07-CA10 F07-CA11 com a configuração padrão, a compra pela API com 0001 aparece confirmed na consulta em até 5 s` | `createTestApp({ backgroundJobs: true })` sem nenhuma variável de gateway nem de chave; compra; consulta a cada 200 ms; `confirmed` observado com no máximo 5,0 s desde o envio da compra |
-| `F07-CA10 com escala 0,1, 0004 continua pending aos 2,9 s e fica declined até 4,5 s` | `GATEWAY_DELAY_SCALE=0.1` |
+| `F07-CA10 F07-CA11 tempo real: com a configuração padrão, a compra pela API com 0001 aparece confirmed na consulta em até 5 s (atraso fixado em 2,2 s)` | sem nenhuma variável de gateway nem de chave; compra; `fixarAtraso(2200)` antes de `iniciarWorker()` (intervalo padrão de 200 ms); consulta a cada 200 ms; `confirmed` observado com no máximo 5,0 s desde o envio da compra |
+| `F07-CA10 relógio controlado: com a configuração padrão, 0004 continua pending na consulta aos 29 s e fica declined até 45 s` | escala 1, sem worker; varredura aos 29 s → nada, consulta `pending`; varredura aos 45 s → 1 entregue, consulta `declined` |
 
 **`modulo.test.ts`**
 
@@ -578,3 +578,4 @@ Preenchido pelo implementador na fase Documentação: cada diferença entre esta
 | D4 | `app/test/helpers/partner.ts` devolve `body` tipado como `T \| PartnerErrorBody` (corpo de sucesso ou `{ error }`). | Tipagem honesta para os testes da F09, sem `any`. |
 | D5 | Arquivo de apoio `app/test/f07/support.ts` (não listado na seção 4): fábrica de eventos, chamadas cruas à API, contagens, compra pelo canal vitrine e captura das linhas de log (troca o destino do logger pino da aplicação de teste, pelo símbolo `pino.stream`, só nos testes de log). | Evitar repetição entre os arquivos de teste; o `LOG_LEVEL=silent` dos gates exige ligar o log e capturar as linhas nos dois testes que conferem mensagens. |
 | D6 | `Content-Type` com tipo de mídia ilegível (ex.: `Content-Type: foo`) é recusado pelo Fastify com `415 FST_ERR_CTP_INVALID_MEDIA_TYPE` antes do leitor de corpo; o tratador de erros do escopo converte em `422 {"error":"invalid_request"}` (motivo `leitura` no log). | Já coberto pela regra "4xx do Fastify na leitura do corpo → 422" de 5.6; registrado porque o motivo do log é `leitura`, não `content_type`. |
+| D7 | Testes de tempo estáveis (2026-12-06, depois da avaliação do desafio; ver D13 da F03): `tempos.test.ts` reescrito — o teste de tempo real fixa o atraso em 2,2 s antes de iniciar o worker; o de escala 0,1 virou relógio controlado na escala 1 (29 s e 45 s). | Com escala 0,1 a leitura "aos 2,9 s" ficava a 150 ms da faixa interna (3,05 s), e o timer do Node era comparado com o relógio do banco. |

@@ -8,6 +8,7 @@ export type {
   GatewaySimulado,
   LoggerGateway,
   OpcoesSolicitacao,
+  OpcoesVarredura,
   OrigemTentativa,
   PedidoAutorizacao,
   ResultadoPagamento,
