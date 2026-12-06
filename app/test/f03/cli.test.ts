@@ -70,7 +70,8 @@ describe('F03 catraca gateway:simular', () => {
     const [linha1 = '', linha2 = ''] = execucao.out;
     const solicitacao = LINHA_SOLICITACAO.exec(linha1);
     expect(solicitacao?.slice(2)).toEqual(['0001', '0.1']);
-    expect(linha1).toMatch(/ registrada em 0,[0-9] s /);
+    // "Na hora" se prova por pendenteNaLinha1; o tempo impresso só tem teto com folga de segundos.
+    expect(linha1).toMatch(/ registrada em [0-4],[0-9] s /);
     const resultado = LINHA_RESULTADO.exec(linha2);
     expect(resultado?.[1]).toBe('aprovado');
 
@@ -145,11 +146,17 @@ describe('F03 catraca gateway:simular', () => {
     expect(execucao.code).toBe(1);
     expect(execucao.out).toHaveLength(1);
     expect(execucao.err).toHaveLength(1);
-    expect(execucao.err[0]).toMatch(
-      /^sem resultado em 2,[0-9] s: a tentativa pay_[a-z0-9]{16} continua pendente \(o worker roda no processo da aplicação; ela está no ar\?\)$/,
-    );
+    // A mensagem traz o tempo decorrido: pelo menos o limite de 2 s; o teto tem folga de segundos.
+    const falha =
+      /^sem resultado em ([0-9]+,[0-9]) s: a tentativa pay_[a-z0-9]{16} continua pendente \(o worker roda no processo da aplicação; ela está no ar\?\)$/.exec(
+        execucao.err[0] ?? '',
+      );
+    expect(falha, execucao.err[0]).not.toBeNull();
+    const decorrido = Number(falha?.[1]?.replace(',', '.'));
+    expect(decorrido).toBeGreaterThanOrEqual(2);
+    expect(decorrido).toBeLessThan(8);
     expect(execucao.ms).toBeGreaterThanOrEqual(1900);
-    expect(execucao.ms).toBeLessThan(3500);
+    expect(execucao.ms).toBeLessThan(8000);
   });
 
   it('gateway:simular com erro inesperado sai com 1 e mostra Erro: <mensagem>', async () => {

@@ -107,9 +107,10 @@ describe('F05 concorrência: lotação sob rajada (R07)', () => {
     for (let round = 1; round <= 3; round += 1) {
       const event = await newEvent(accounts, 5);
       const sampler = sampleOccupied(event.id);
-      await sleep(20);
+      // 100 ms antes e depois: amostras suficientes mesmo com timers lentos numa máquina carregada.
+      await sleep(100);
       const results = await burst(Array.from({ length: 30 }, (_, i) => api(event.id, i + 1)));
-      await sleep(20);
+      await sleep(100);
       const { max, samples } = await sampler.stop();
       expect(tally(results)).toEqual({ ok: 5, sold_out: 25 });
       expect(max).toBe(5);
