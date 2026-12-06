@@ -2,7 +2,13 @@
 
 Venda de ingressos para eventos pequenos: o organizador cria e publica eventos, o participante compra pela vitrine, parceiros vendem pela API e a entrada é controlada por check-in. O produto é construído do zero por agentes, feature a feature, em waves, e cada feature só é dada como pronta quando um avaliador independente aprova o contrato dela.
 
-> **Reenvio depois da revisão (2026-12-06).** A primeira entrega voltou porque `npm run gates` falhava de forma intermitente em testes de tempo. A correção está no commit `1892a97`. Ao rodar de novo o Fluxo do avaliador no WSL, apareceu um `500` intermitente na rajada do passo 15, corrigido no commit `6f9f629`. Na `main` final, `npm run gates` passou 5 vezes seguidas e o Fluxo do avaliador passou nos 17 passos, os dois a partir de clone limpo do GitHub. Detalhes em [Commits das evidências finais](#mapa-dos-artefatos) e em [Decisões](#decisões).
+> **Reenvio depois da revisão (2026-12-06).** A primeira entrega voltou porque `npm run gates` falhava de forma intermitente em testes de tempo. A correção está no commit `1892a97`. Ao rodar de novo o Fluxo do avaliador no WSL, apareceu um `500` intermitente na rajada do passo 15, corrigido no commit `6f9f629`. Depois, a partir de clone limpo do GitHub, `npm run gates` passou 5 vezes seguidas e o Fluxo do avaliador passou nos 17 passos. Por fim, foi simulada uma máquina de avaliador lenta, com CPU limitada nos containers:
+>
+> - os últimos tetos de tempo em milissegundos dos testes passaram para segundos (`554e974`);
+> - os gates passaram 3 vezes com a máquina carregada;
+> - o Fluxo do avaliador passou de novo nos 17 passos.
+>
+> Detalhes em [Commits das evidências finais](#mapa-dos-artefatos) e em [Decisões](#decisões).
 
 ## Como rodar
 
@@ -57,7 +63,7 @@ O modo padrão usa o gateway de pagamento **simulado**, sem nenhuma chave de pag
 | PRD (features, dependências, waves, critérios de aceite) | [`docs/PRD.md`](docs/PRD.md) |
 | Pasta de cada feature: spec, plano, contrato e relatórios de avaliação | `docs/features/<ID>-<nome>/` (`spec.md`, `plan.md`, `contract.md`, `reports/`) — uma linha por feature na tabela abaixo |
 | Arquivo de estado do projeto | [`docs/state.json`](docs/state.json) |
-| Verificação final: Fluxo do avaliador (passos 1–17) na `main` a partir de clone limpo, `npm run gates` repetido e passe da interface em navegador real (Chromium/Playwright) com screenshots | [`docs/verificacao-final/`](docs/verificacao-final/) (screenshots em [`docs/verificacao-final/navegador/`](docs/verificacao-final/navegador/)) |
+| Verificação final: Fluxo do avaliador (passos 1–17) na `main` a partir de clone limpo, inclusive em máquina lenta (CPU limitada), `npm run gates` repetido, inclusive com a máquina carregada, e passe da interface em navegador real (Chromium/Playwright) com screenshots | [`docs/verificacao-final/`](docs/verificacao-final/) (screenshots em [`docs/verificacao-final/navegador/`](docs/verificacao-final/navegador/)) |
 | Porta de entrada dos agentes (comandos, regras, convenções) | [`AGENTS.md`](AGENTS.md) (o [`CLAUDE.md`](CLAUDE.md) aponta para ele) |
 | Plano de execução do orquestrador | [`docs/plano-de-execucao.md`](docs/plano-de-execucao.md) |
 | Skills dos agentes (PRD, spec, implementação, avaliação) | [`.claude/skills/`](.claude/skills/) |
@@ -70,14 +76,20 @@ O modo padrão usa o gateway de pagamento **simulado**, sem nenhuma chave de pag
 - **Depois da revisão do desafio:** o avaliador viu `npm run gates` falhar em testes de tempo. A correção é o commit `1892a97` (ver "Testes de tempo estáveis" em Decisões).
 - **Fluxo do avaliador em `1892a97`, clone limpo do GitHub no WSL:** passaram 16 dos 17 passos. No passo 15, uma das 8 rajadas respondeu 5 × `202`, 24 × `409` e 1 × `500`. Relatório reprovado: [`2026-12-06-150742-fluxo-do-avaliador.md`](docs/verificacao-final/2026-12-06-150742-fluxo-do-avaliador.md). A correção é o commit `6f9f629` (ver "Rajada no mesmo evento sem `500`" em Decisões).
 - **Fluxo do avaliador em `6f9f629`, clone local do mesmo commit, antes do envio:** passaram os 17 passos, e as 10 rajadas deram 5 × `202` e 25 × `409`. Relatório aprovado: [`2026-12-06-155426-fluxo-do-avaliador.md`](docs/verificacao-final/2026-12-06-155426-fluxo-do-avaliador.md).
-- **Verificação final em `994d628`, clone limpo do GitHub:**
-  - **Fluxo do avaliador:** passaram os 17 passos. As 10 rajadas deram 5 × `202` e 25 × `409`, e as três rotas da API foram conferidas contra o brief (campos, status e códigos de erro). Relatório aprovado: [`2026-12-06-164745-fluxo-do-avaliador.md`](docs/verificacao-final/2026-12-06-164745-fluxo-do-avaliador.md). Registrado também em `verificacao_final` no [`docs/state.json`](docs/state.json).
+- **Verificação em `994d628`, clone limpo do GitHub:**
+  - **Fluxo do avaliador:** passaram os 17 passos. As 10 rajadas deram 5 × `202` e 25 × `409`, e as três rotas da API foram conferidas contra o brief (campos, status e códigos de erro). Relatório aprovado: [`2026-12-06-164745-fluxo-do-avaliador.md`](docs/verificacao-final/2026-12-06-164745-fluxo-do-avaliador.md).
   - **Gates:** `npm run gates` passou 5 vezes seguidas (455 testes, 0 falhas em cada rodada): [`2026-12-06-170913-gates-5-rodadas.md`](docs/verificacao-final/2026-12-06-170913-gates-5-rodadas.md).
+- **Verificação final em máquina lenta, commit `bc6c3ad`, clone limpo:**
+  - **Revisão:** uma revisão independente com Sonnet, focada na máquina do avaliador, não achou nada bloqueante. Apontou:
+    - três tetos de tempo dos testes ainda em milissegundos, que passaram para segundos (`554e974`; F03 D14 e F05 D12);
+    - uma informação que faltava no README: senha mínima do cadastro e formatos do formulário de evento.
+  - **Gates:** `npm run gates` passou 3 vezes com o container dos testes limitado a 1 CPU e o banco a 0,5 CPU, enquanto 4 processos ocupavam as 4 CPUs (carga média acima de 7). Passou também 3 vezes, só com CPU limitada, no commit anterior. Evidência: [`2026-12-06-173943-gates-maquina-lenta.md`](docs/verificacao-final/2026-12-06-173943-gates-maquina-lenta.md).
+  - **Fluxo do avaliador:** com a aplicação limitada a 1 CPU e o banco a 0,5 CPU nos passos 2 a 16, passaram os 17 passos. As 10 rajadas deram 5 × `202` e 25 × `409`. A compra pela vitrine do passo 5 confirmou em 3,77 s (limite de 5 s). Relatório aprovado: [`2026-12-06-181058-fluxo-do-avaliador-maquina-lenta.md`](docs/verificacao-final/2026-12-06-181058-fluxo-do-avaliador-maquina-lenta.md). Registrado também em `verificacao_final` no [`docs/state.json`](docs/state.json).
 
-Depois de `6f9f629` só mudou documentação. Para conferir, este comando não lista nenhum arquivo:
+Depois de `6f9f629`, o produto, os scripts e o Compose não mudaram. Só mudaram testes (`554e974`) e documentação. Para conferir, este comando não lista nenhum arquivo:
 
 ```sh
-git diff --stat 6f9f629 main -- app scripts compose.yaml compose.gates.yaml package.json .env.example
+git diff --stat 6f9f629 main -- app scripts compose.yaml compose.gates.yaml package.json .env.example ':(exclude)app/test'
 ```
 
 **Features** (todas `concluida` no [`docs/state.json`](docs/state.json); o relatório listado é o mais recente, e o veredito dele é APROVADO):
@@ -118,8 +130,12 @@ As features sequenciais também entraram por PR: F01 [#1](https://github.com/jea
   - **Relógio controlado:** agora as faixas do brief (2–5 s, 30–40 s, pendente aos 29 s) são verificadas na escala 1, com o sorteio real e sem esperar. A varredura do gateway aceita, só nos testes, o instante em que acontece (`processarVencidas({ agora })`), calculado a partir dos carimbos do banco.
   - **Tempo real com folga:** os testes que usam o worker de verdade fixam o atraso em 2,2 s antes de ele começar. Sobram 2,8 s até o teto de 5 s.
   - **Limites inferiores:** saem dos carimbos gravados no banco, nunca de uma observação feita num instante.
-  - **Outras folgas:** as que eram de milissegundos passaram a ser de segundos.
-  - **Produto:** o comportamento não mudou. No código, a única mudança é o parâmetro opcional `agora` de `processarVencidas` (e de `marcarEntregue`), usado só pelos testes; sem ele, a varredura usa o relógio do banco, como antes. A regra está em "Testes de tempo" no [`AGENTS.md`](AGENTS.md), e os desvios estão registrados nas specs (F03 D13, F05 D10, F06 D07, F07 D7).
+  - **Outras folgas:** as que eram de milissegundos passaram a ser de segundos. Numa revisão posterior, pensada para a máquina do avaliador, as três últimas também passaram (commit `554e974`):
+    - a solicitação ao gateway, que tinha 200 ms;
+    - a CLI sem worker, que tinha 3,5 s;
+    - a amostragem da rajada, que tinha 20 ms.
+  - **Máquina lenta:** os gates passaram 3 vezes com o container dos testes limitado a 1 CPU e o banco a meia CPU, enquanto outros processos ocupavam as 4 CPUs (carga média acima de 7).
+  - **Produto:** o comportamento não mudou. No código, a única mudança é o parâmetro opcional `agora` de `processarVencidas` (e de `marcarEntregue`), usado só pelos testes; sem ele, a varredura usa o relógio do banco, como antes. A regra está em "Testes de tempo" no [`AGENTS.md`](AGENTS.md), e os desvios estão registrados nas specs (F03 D13 e D14, F05 D10 e D12, F06 D07, F07 D7).
 - **Rajada no mesmo evento sem `500` (achado ao rodar de novo o Fluxo do avaliador no WSL):** uma das rajadas do passo 15 respondeu 5 × `202`, 24 × `409` e 1 × `500`.
   - **O que acontecia:** as compras do mesmo evento passam pela trava da linha em fila (R07). Toda transação que travou linhas espera o log ir para o disco no `COMMIT`, inclusive as 25 recusas. Num disco lento, a 30ª requisição esperou mais de 5 s por uma das 10 conexões do pool e recebeu `500`.
   - **Correção:** a compra recusada não grava nada e agora termina com `ROLLBACK`, que solta a trava sem esperar o disco (`commitIf` do `withTransaction`). A espera por conexão do pool passou de 5 s para 15 s.
