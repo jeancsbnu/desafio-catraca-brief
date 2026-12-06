@@ -7,24 +7,24 @@ Porta de entrada de qualquer agente neste repositório (o Claude Code chega aqui
 A Catraca vende ingressos para eventos pequenos. O produto é construído do zero por agentes, feature a feature, em waves, e cada feature só é dada como pronta quando um avaliador independente aprova o contrato dela.
 
 - Fonte da verdade do produto: [`docs/brief.md`](docs/brief.md) — regras R01–R13, status do ingresso, mensagens exatas, API de parceiros, gateway simulado e o Fluxo do avaliador.
-- Requisitos: [`docs/PRD.md`](docs/PRD.md) (gerado na Fase 1).
+- Requisitos: [`docs/PRD.md`](docs/PRD.md) (gerado na Fase 1 do plano de execução, abaixo).
 - Roteiro do orquestrador: [`docs/plano-de-execucao.md`](docs/plano-de-execucao.md).
 
 ## Comandos
 
-Todos na raiz do repositório. Pré-requisitos do host: Docker (com Compose v2), Git e Node.js LTS (≥ 20). Não há `npm install` na raiz: o `package.json` da raiz só tem scripts.
+Todos na raiz do repositório. Pré-requisitos do host: Docker (com Compose v2 ou mais novo, comando `docker compose`), Git e Node.js LTS (≥ 20). Não há `npm install` na raiz: o `package.json` da raiz só tem scripts.
 
-| Ação | Comando | Situação |
-|---|---|---|
-| Subir tudo (constrói, migrations e seed, espera ficar saudável) | `npm run up` | pronto |
-| Derrubar tudo (containers e rede; preserva o volume do banco) | `npm run down` | pronto |
-| Gates (lint, typecheck, testes) em container, projeto Compose `<projeto>-gates` | `npm run gates` | pronto |
-| Gates com filtro do Vitest (nome de arquivo ou `-t <nome do teste>`) | `npm run gates -- <filtro>` | pronto |
-| Comandos de diagnóstico dentro do container (`help`, `migrate`, `seed`, `config`) | `docker compose exec app catraca <comando>` | pronto |
-| Simula um pagamento (finais `0001`–`0004`) e mostra resultado e tempo | `docker compose exec app catraca gateway:simular <cartão>` | pronto |
-| Cria 1 ou N compras simultâneas num evento (mesmo serviço da vitrine e da API) | `docker compose exec app catraca compra:simular --evento <id> --cartao 4000000000000001 [--paralelas 30]` | pronto |
-| Mostra um ingresso (id ou código), a tentativa de pagamento e as vagas do evento | `docker compose exec app catraca ingresso:consultar <id ou código>` | pronto |
-| Banco (psql) | `docker compose exec db psql -U catraca -d catraca` | pronto |
+| Ação | Comando |
+|---|---|
+| Subir tudo (constrói, migrations e seed, espera ficar saudável) | `npm run up` |
+| Derrubar tudo (containers e rede; preserva o volume do banco) | `npm run down` |
+| Gates (lint, typecheck, testes) em container, projeto Compose `<projeto>-gates` | `npm run gates` |
+| Gates com filtro do Vitest (nome de arquivo ou `-t <nome do teste>`) | `npm run gates -- <filtro>` |
+| Comandos de diagnóstico dentro do container (`help`, `migrate`, `seed`, `config`) | `docker compose exec app catraca <comando>` |
+| Simula um pagamento (finais `0001`–`0004`) e mostra resultado e tempo | `docker compose exec app catraca gateway:simular <cartão>` |
+| Cria 1 ou N compras simultâneas num evento (mesmo serviço da vitrine e da API) | `docker compose exec app catraca compra:simular --evento <id> --cartao 4000000000000001 [--paralelas 30]` |
+| Mostra um ingresso (id ou código), a tentativa de pagamento e as vagas do evento | `docker compose exec app catraca ingresso:consultar <id ou código>` |
+| Banco (psql) | `docker compose exec db psql -U catraca -d catraca` |
 
 - **Endereços:** `$WEB` = `$API` = `http://localhost:3000` (produto e API de parceiros no mesmo servidor).
 - **Credenciais da seed e chave de parceiro:** [`README.md`](README.md), seção "Credenciais".
@@ -108,7 +108,7 @@ Uma wave só começa quando todas as features da wave anterior estão concluída
 
 ## Estado do projeto
 
-`docs/state.json` é a memória entre sessões: uma entrada por feature com `nome`, `wave`, `status`, `branch`, `pr` e `ultimo_relatorio`. Cada agente altera só a entrada da sua feature.
+`docs/state.json` é a memória entre sessões: uma entrada por feature com `nome`, `wave`, `status`, `branch`, `pr` e `ultimo_relatorio`. Cada agente altera só a entrada da sua feature. A entrada `verificacao_final` registra o último Fluxo do avaliador na `main` (status, commit e relatório em `docs/verificacao-final/`), que cobre o código alterado depois dos relatórios de feature.
 
 | Status | Quem define |
 |---|---|

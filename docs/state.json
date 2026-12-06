@@ -80,5 +80,12 @@
       "pr": 9,
       "ultimo_relatorio": "docs/features/F09-painel-do-evento/reports/2026-11-26-085100.md"
     }
+  },
+
+  "verificacao_final": {
+    "status": "aprovado",
+    "commit": "994d6287da1968c74ace6e41abb4526209872323",
+    "relatorio": "docs/verificacao-final/2026-12-06-164745-fluxo-do-avaliador.md",
+    "nota": "Fluxo do avaliador (passos 1 a 17) num clone limpo do GitHub, por subagente novo. Cobre o código alterado depois dos relatórios de feature: 1892a97 (testes de tempo; código da F03) e 6f9f629 (fix(F05); código da F01 e da F05)."
   }
 }

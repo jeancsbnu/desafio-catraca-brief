@@ -380,7 +380,7 @@ Todos os públicos usam o produto em momentos curtos e objetivos: ver o que est�
 - F05: ingresso por código com id do evento, status e `checkedIn`
 
 **Provê (Provides):**
-- Marcação de check-in no ingresso (`checkedIn` verdadeiro e data e hora do check-in) (usado por F09)
+- Marcação de check-in no ingresso (`checkedIn` verdadeiro e data e hora do check-in) (usado por F09). A F08 decide a mensagem pela ordem de R10; a gravação passa pela operação de marcação do ingresso da F05 (`markTicketCheckedIn`), a única que escreve em ingressos
 
 **Capacidades:**
 - Na página de gestão, o organizador informa o código de um ingresso. A primeira situação verdadeira da lista, seguindo a ordem, define a mensagem exibida (R10):
