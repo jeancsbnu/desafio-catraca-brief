@@ -84,8 +84,8 @@
 
   "verificacao_final": {
     "status": "aprovado",
-    "commit": "bc6c3ad8e19a4345a9793881675ac0488fd520de",
-    "relatorio": "docs/verificacao-final/2026-12-06-181058-fluxo-do-avaliador-maquina-lenta.md",
-    "nota": "Fluxo do avaliador (passos 1 a 17) num clone limpo, por subagente novo, com a aplicação limitada a 1 CPU e o banco a 0,5 CPU. Cobre o código alterado depois dos relatórios de feature: 1892a97 (testes de tempo; código da F03), 6f9f629 (fix(F05); código da F01 e da F05) e 554e974 (só testes da F03 e da F05). A verificação anterior, em 994d628 a partir do GitHub, está em docs/verificacao-final/2026-12-06-164745-fluxo-do-avaliador.md; os gates em máquina lenta e carregada, em docs/verificacao-final/2026-12-06-173943-gates-maquina-lenta.md."
+    "commit": "9b34839b13d39a03fcdb162f98af53265032c2bb",
+    "relatorio": "docs/verificacao-final/2026-12-07-210900-fluxo-do-avaliador-maquina-limpa.md",
+    "nota": "Fluxo do avaliador (passos 1 a 17) num clone do GitHub, por subagente novo, numa máquina limpa: Docker-in-Docker com daemon vazio (0 imagens, 0 cache de build), Alpine, Node 24 LTS. Cobre o código alterado depois dos relatórios de feature: 1892a97 (testes de tempo; código da F03), 6f9f629 (fix(F05); código da F01 e da F05) e 554e974 (só testes da F03 e da F05). Verificações anteriores: em máquina lenta (CPU limitada), docs/verificacao-final/2026-12-06-181058-fluxo-do-avaliador-maquina-lenta.md; em 994d628 a partir do GitHub, docs/verificacao-final/2026-12-06-164745-fluxo-do-avaliador.md; gates em máquina lenta e carregada, docs/verificacao-final/2026-12-06-173943-gates-maquina-lenta.md."
   }
 }

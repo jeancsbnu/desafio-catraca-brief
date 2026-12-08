@@ -8,6 +8,8 @@ Venda de ingressos para eventos pequenos: o organizador cria e publica eventos, 
 > - os gates passaram 3 vezes com a máquina carregada;
 > - o Fluxo do avaliador passou de novo nos 17 passos.
 >
+> Na última verificação, a máquina do avaliador partiu do zero: Docker vazio, sem nenhuma imagem nem cache. O Fluxo do avaliador passou nos 17 passos a partir de clone do GitHub, e a primeira subida, com tudo baixado, levou cerca de 5 minutos.
+>
 > Detalhes em [Commits das evidências finais](#mapa-dos-artefatos) e em [Decisões](#decisões).
 
 ## Como rodar
@@ -79,12 +81,20 @@ O modo padrão usa o gateway de pagamento **simulado**, sem nenhuma chave de pag
 - **Verificação em `994d628`, clone limpo do GitHub:**
   - **Fluxo do avaliador:** passaram os 17 passos. As 10 rajadas deram 5 × `202` e 25 × `409`, e as três rotas da API foram conferidas contra o brief (campos, status e códigos de erro). Relatório aprovado: [`2026-12-06-164745-fluxo-do-avaliador.md`](docs/verificacao-final/2026-12-06-164745-fluxo-do-avaliador.md).
   - **Gates:** `npm run gates` passou 5 vezes seguidas (455 testes, 0 falhas em cada rodada): [`2026-12-06-170913-gates-5-rodadas.md`](docs/verificacao-final/2026-12-06-170913-gates-5-rodadas.md).
-- **Verificação final em máquina lenta, commit `bc6c3ad`, clone limpo:**
+- **Verificação em máquina lenta, commit `bc6c3ad`, clone limpo:**
   - **Revisão:** uma revisão independente com Sonnet, focada na máquina do avaliador, não achou nada bloqueante. Apontou:
     - três tetos de tempo dos testes ainda em milissegundos, que passaram para segundos (`554e974`; F03 D14 e F05 D12);
     - uma informação que faltava no README: senha mínima do cadastro e formatos do formulário de evento.
   - **Gates:** `npm run gates` passou 3 vezes com o container dos testes limitado a 1 CPU e o banco a 0,5 CPU, enquanto 4 processos ocupavam as 4 CPUs (carga média acima de 7). Passou também 3 vezes, só com CPU limitada, no commit anterior. Evidência: [`2026-12-06-173943-gates-maquina-lenta.md`](docs/verificacao-final/2026-12-06-173943-gates-maquina-lenta.md).
-  - **Fluxo do avaliador:** com a aplicação limitada a 1 CPU e o banco a 0,5 CPU nos passos 2 a 16, passaram os 17 passos. As 10 rajadas deram 5 × `202` e 25 × `409`. A compra pela vitrine do passo 5 confirmou em 3,77 s (limite de 5 s). Relatório aprovado: [`2026-12-06-181058-fluxo-do-avaliador-maquina-lenta.md`](docs/verificacao-final/2026-12-06-181058-fluxo-do-avaliador-maquina-lenta.md). Registrado também em `verificacao_final` no [`docs/state.json`](docs/state.json).
+  - **Fluxo do avaliador:** com a aplicação limitada a 1 CPU e o banco a 0,5 CPU nos passos 2 a 16, passaram os 17 passos. As 10 rajadas deram 5 × `202` e 25 × `409`. A compra pela vitrine do passo 5 confirmou em 3,77 s (limite de 5 s). Relatório aprovado: [`2026-12-06-181058-fluxo-do-avaliador-maquina-lenta.md`](docs/verificacao-final/2026-12-06-181058-fluxo-do-avaliador-maquina-lenta.md).
+- **Verificação final em máquina limpa, commit `9b34839`, clone do GitHub:**
+  - **Ambiente:** uma máquina de avaliador do zero, em Docker-in-Docker, com daemon próprio. Antes da primeira subida tinha 0 imagens, 0 containers, 0 volumes e 0 cache de build. Roda Alpine 3.24, Docker 29.10, Compose v5.8 e Node 24 LTS.
+  - **Fluxo do avaliador:** a primeira subida, que baixou as imagens base e os pacotes npm, terminou com código 0 em 310 s. Passaram os 17 passos, sem nenhuma verificação repetida:
+    - as 10 rajadas deram 5 × `202` e 25 × `409`;
+    - a compra pela vitrine do passo 5 confirmou em 4,10 s (limite de 5 s);
+    - `npm run gates` passou com 455 testes.
+
+    Relatório aprovado: [`2026-12-07-210900-fluxo-do-avaliador-maquina-limpa.md`](docs/verificacao-final/2026-12-07-210900-fluxo-do-avaliador-maquina-limpa.md). Registrado também em `verificacao_final` no [`docs/state.json`](docs/state.json).
 
 Depois de `6f9f629`, o produto, os scripts e o Compose não mudaram. Só mudaram testes (`554e974`) e documentação. Para conferir, este comando não lista nenhum arquivo:
 
